@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Devamsızlık Takibi</title>
+
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/png" href="icon.png">
+    <link rel="apple-touch-icon" href="icon.png">
+    <meta name="theme-color" content="#FF6D00">
+
+    <meta property="og:title" content="Devamsızlık Takibi">
+    <meta property="og:description" content="Ders yoklama durumunu buradan takip et.">
+    <meta property="og:type" content="website">
+    <meta property="og:image" content="https://asimemre68.github.io/asimemre68-cmd/icon.png">
+    <meta property="og:url" content="https://asimemre68.github.io/asimemre68-cmd/">
+
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; }
+        :root {
+            --bg-body: #000000;       
+            --bg-surface: #111111;    
+            --bg-header: #1a1a1a;     
+            --text-main: #eeeeee;
+            --primary: #FF6D00;       
+            --status-present: #00E676; 
+            --status-absent: #FF1744;  
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-body);
+            color: var(--text-main);
+            margin: 0;
+            padding: 15px;
+            padding-bottom: 80px;
+            user-select: none;
+        }
+        h2 {
+            text-align: center;
+            color: var(--primary);
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            text-shadow: 0 0 10px rgba(255, 109, 0, 0.4);
+        }
+        
+        /* YÜKLE BUTONU */
+        #installContainer {
+            text-align: center;
+            margin-bottom: 15px;
+            display: none; /* JS ile açılacak */
+        }
+        #btnInstall {
+            background-color: #222;
+            color: var(--primary);
+            border: 1px solid var(--primary);
+            padding: 10px 20px;
+            border-radius: 25px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .controls {
+            display: flex; gap: 8px; margin-bottom: 20px;
+            background: var(--bg-surface); padding: 12px;
+            border-radius: 12px; border: 1px solid #333;
+        }
+        input {
+            flex: 1; width: 0; padding: 10px;
+            background-color: #000; border: 1px solid #444;
+            color: white; border-radius: 8px; outline: none;
+        }
+        input:focus { border-color: var(--primary); }
+        .btn-add {
+            background: var(--primary); color: white; border: none;
+            padding: 0 16px; border-radius: 8px; font-weight: 700;
+        }
+
+        .table-wrapper {
+            width: 100%; overflow-x: auto;
+            background: var(--bg-surface); border-radius: 12px;
+            border: 1px solid #333;
+        }
+        table { width: auto; border-collapse: separate; border-spacing: 0; }
+        th, td {
+            padding: 12px 2px; text-align: center;
+            border-bottom: 1px solid #222; border-right: 1px solid #222;
+        }
+        th {
+            background-color: var(--bg-header); color: var(--primary);
+            position: sticky; top: 0; z-index: 20; border-bottom: 2px solid var(--primary);
+        }
+        .sticky-col {
+            position: sticky; left: 0; background-color: var(--bg-surface);
+            z-index: 30; text-align: left; padding-left: 10px;
+            color: #fff; border-right: 2px solid #2a2a2a;
+            width: 125px; min-width: 125px; max-width: 125px;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        th.sticky-col { background-color: var(--bg-header); z-index: 40; }
+        
+        .week-cell {
+            cursor: pointer; font-weight: bold; font-size: 1.1rem;
+            min-width: 45px; height: 48px;
+        }
+        .week-cell.empty { color: #333; }
+        .week-cell.present { background-color: var(--status-present) !important; color: #000; }
+        .week-cell.absent { background-color: var(--status-absent) !important; color: #fff; }
+        
+        .del-btn { background: none; border: none; color: #555; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+    <h2>Devamsızlık Takibi</h2>
+
+    <div id="installContainer">
+        <button id="btnInstall">📲 Uygulamayı Yükle</button>
+    </div>
+
+    <div class="controls">
+        <input type="text" id="courseInput" placeholder="Ders Adı...">
+        <button class="btn-add" onclick="addCourse()">EKLE</button>
+    </div>
+
+    <div class="table-wrapper">
+        <table id="attendanceTable">
+            <thead>
+                <tr>
+                    <th class="sticky-col">Dersler</th>
+                    <script>for(let i=1; i<=14; i++) document.write(`<th>${i}</th>`);</script>
+                    <th style="border-right: none;">Sil</th>
+                </tr>
+            </thead>
+            <tbody id="tableBody"></tbody>
+        </table>
+    </div>
+
+    <script>
+        // PWA KURULUM KODU (Basitleştirilmiş)
+        let deferredPrompt;
+        const installDiv = document.getElementById('installContainer');
+        const installBtn = document.getElementById('btnInstall');
+
+        window.addEventListener('beforeinstallprompt', (e) => {
+            // Tarayıcının otomatik çıkardığı şeyi engelle
+            e.preventDefault();
+            deferredPrompt = e;
+            // Bizim butonu göster
+            installDiv.style.display = 'block';
+        });
+
+        installBtn.addEventListener('click', async () => {
+            if (deferredPrompt) {
+                deferredPrompt.prompt();
+                const { outcome } = await deferredPrompt.userChoice;
+                deferredPrompt = null;
+                installDiv.style.display = 'none';
+            }
+        });
+
+        // VERİ VE TABLO İŞLEMLERİ
+        let courses = JSON.parse(localStorage.getItem('orangeApp_Final_v3')) || [];
+
+        function save() {
+            localStorage.setItem('orangeApp_Final_v3', JSON.stringify(courses));
+            render();
+        }
+
+        function addCourse() {
+            const val = document.getElementById('courseInput').value.trim();
+            if(!val) return;
+            courses.push({ id: Date.now(), name: val, weeks: Array(14).fill(0) });
+            document.getElementById('courseInput').value = '';
+            save();
+        }
+
+        function toggle(id, idx) {
+            const c = courses.find(x => x.id === id);
+            c.weeks[idx] = (c.weeks[idx] + 1) % 3;
+            save();
+        }
+
+        function remove(id) {
+            if(confirm('Silinsin mi?')) {
+                courses = courses.filter(x => x.id !== id);
+                save();
+            }
+        }
+
+        function render() {
+            const tbody = document.getElementById('tableBody');
+            tbody.innerHTML = '';
+            courses.forEach(c => {
+                const tr = document.createElement('tr');
+                let html = `<td class="sticky-col">${c.name}</td>`;
+                c.weeks.forEach((status, i) => {
+                    let cls = 'week-cell ' + (status===1?'present':(status===2?'absent':'empty'));
+                    let txt = status===1?'✓':(status===2?'✕':'·');
+                    html += `<td class="${cls}" onclick="toggle(${c.id}, ${i})">${txt}</td>`;
+                });
+                html += `<td style="border-right: none;"><button class="del-btn" onclick="remove(${c.id})">🗑</button></td>`;
+                tr.innerHTML = html;
+                tbody.appendChild(tr);
+            });
+        }
+        render();
+
+        // SERVICE WORKER KAYDI
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('sw.js').then(() => console.log('SW Hazır'));
+        }
+    </script>
+</body>
+</html>
